@@ -1,0 +1,392 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Maths Tutor</title>
+
+  <style>
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+
+    body {
+      margin: 0;
+      background: #f5f6f1;
+      color: #202c24;
+      font: 16px/1.55 "Segoe UI", sans-serif;
+    }
+
+    main { max-width: 690px; margin: 40px auto; padding: 0 18px; }
+    h1 { margin: 0 0 20px; font: 600 2.3rem Georgia, serif; }
+    h2 { margin: 0 0 12px; font-size: 1.2rem; }
+
+    .card {
+      padding: 22px;
+      margin-bottom: 16px;
+      background: white;
+      border: 1px solid #d9dfd6;
+      border-radius: 12px;
+    }
+
+    label { display: block; margin: 12px 0 4px; font-weight: 600; }
+    input, textarea, button { font: inherit; }
+
+    input, textarea {
+      width: 100%;
+      padding: 9px;
+      border: 1px solid #adb6ac;
+      border-radius: 6px;
+    }
+
+    textarea { resize: vertical; }
+
+    button {
+      padding: 9px 12px;
+      border: 1px solid #245a40;
+      border-radius: 6px;
+      background: #245a40;
+      color: white;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    button.secondary { background: white; color: #245a40; }
+    button:disabled { opacity: .6; cursor: wait; }
+
+    .actions {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+      margin-top: 16px;
+    }
+
+    #loginError {
+      margin: 12px 0 0;
+      padding: 8px 12px;
+      border-left: 3px solid #9b2929;
+      background: #fff4f2;
+      color: #802323;
+    }
+
+    #hint { border-left: 4px solid #387650; }
+    #conversation p { white-space: pre-wrap; overflow-wrap: anywhere; }
+    #replyForm button { margin-top: 8px; }
+    #status { min-height: 1.5em; }
+
+    @media (max-width: 480px) {
+      main { margin: 20px auto; padding: 0 12px; }
+      .card { padding: 16px; }
+    }
+  </style>
+</head>
+
+<body>
+  <main>
+    <h1>Maths Tutor</h1>
+
+    <form id="loginForm" class="card">
+      <h2>Student sign-in</h2>
+
+      <label for="username">Username</label>
+      <input id="username" autocomplete="username"
+             autocapitalize="none" spellcheck="false" required>
+
+      <label for="password">Password</label>
+      <input id="password" type="password" autocomplete="current-password" required>
+
+      <p id="loginError" role="alert" hidden></p>
+
+      <div class="actions">
+        <button type="submit" value="login">Sign in</button>
+        <button type="submit" value="register" class="secondary">Create account</button>
+      </div>
+    </form>
+
+    <div id="workspace" hidden>
+      <form id="questionForm" class="card">
+        <h2>Your notebook</h2>
+
+        <label for="photo">Choose a JPG or PNG photo</label>
+        <input id="photo" type="file" accept="image/jpeg,image/png">
+
+        <label for="question">Maths question</label>
+        <textarea id="question" rows="2" required
+          placeholder="Type a question, or use Read photo to fill this in."></textarea>
+
+        <label for="attempt">Your working, one step per line</label>
+        <textarea id="attempt" rows="5"
+          placeholder="For a theory question, you can leave this blank."></textarea>
+
+        <div class="actions">
+          <button id="readPhoto" type="button" class="secondary">Read photo</button>
+          <button type="submit">Ask the tutor</button>
+        </div>
+      </form>
+
+      <section id="hint" class="card" hidden>
+        <h2>Tutor conversation</h2>
+        <div id="conversation" role="log" aria-live="polite"></div>
+
+        <form id="replyForm">
+          <label for="studentReply">Your reply</label>
+          <textarea id="studentReply" rows="2" required
+            placeholder="Ask a follow-up or try a corrected step."></textarea>
+          <button type="submit">Send reply</button>
+        </form>
+      </section>
+    </div>
+
+    <p id="status" role="status" aria-live="polite"></p>
+  </main>
+
+  <script>
+    const el = id => document.getElementById(id);
+    let token = "";
+    let turns = [];
+
+    function clearLoginError() {
+      el("loginError").textContent = "";
+      el("loginError").hidden = true;
+    }
+
+    function showLoginError(message) {
+      el("status").textContent = "";
+      el("loginError").textContent = message;
+      el("loginError").hidden = false;
+    }
+
+    function signInAdvice(username) {
+      const name = username.toLowerCase();
+
+      if (name === "studentb" || name === "studentbb") {
+        return "For demo student B, enter student-b with a hyphen. " +
+               "If you chose this username for a new account, click Create account.";
+      }
+
+      if (name === "studenta" || name === "studentaa") {
+        return "For demo student A, enter student-a with a hyphen. " +
+               "If you chose this username for a new account, click Create account.";
+      }
+
+      if (name === "student-a" || name === "student-b") {
+        return "You entered a demo username. Re-enter the password for that demo account. " +
+               "Check the capital letters and hyphen.";
+      }
+
+      return "These sign-in details didn’t match. If you already have an account, " +
+             "check the username spelling and re-enter your password. " +
+             "If this is your first visit, click Create account.";
+    }
+
+    function clearConversation() {
+      turns = [];
+      el("conversation").replaceChildren();
+      el("studentReply").value = "";
+      el("hint").hidden = true;
+    }
+
+    function addTurn(speaker, text) {
+      turns.push({ speaker, text });
+
+      const paragraph = document.createElement("p");
+      const label = document.createElement("strong");
+      label.textContent = speaker + ": ";
+      paragraph.append(label, document.createTextNode(text));
+      el("conversation").append(paragraph);
+    }
+
+    async function runAction(message, action) {
+      const controls = document.querySelectorAll("button, input, textarea");
+      controls.forEach(control => control.disabled = true);
+      el("status").textContent = message;
+
+      try {
+        await action();
+      } catch (error) {
+        if (el("loginForm").hidden) {
+          el("status").textContent = error.message;
+        } else {
+          showLoginError(error.message);
+        }
+      } finally {
+        controls.forEach(control => control.disabled = false);
+      }
+    }
+
+    async function callApi(path, body) {
+      const headers = {};
+      if (token) headers.Authorization = `Bearer ${token}`;
+
+      const isUpload = body instanceof FormData;
+      if (!isUpload) headers["Content-Type"] = "application/json";
+
+      let response;
+      try {
+        response = await fetch(path, {
+          method: "POST",
+          headers,
+          body: isUpload ? body : JSON.stringify(body)
+        });
+      } catch {
+        throw new Error("Couldn’t reach the app. Check that Spring Boot is running, then try again.");
+      }
+
+      if (response.ok) return response.json();
+
+      if (response.status === 401 && path === "/api/login") {
+        throw new Error(signInAdvice(body.username));
+      }
+
+      if (response.status === 409 && path === "/api/register") {
+        throw new Error("That username is taken. Enter a different username, " +
+                        "or click Sign in if you already own this account.");
+      }
+
+      if (response.status === 401 && token) {
+        token = "";
+        clearConversation();
+        el("questionForm").reset();
+        el("workspace").hidden = true;
+        el("loginForm").hidden = false;
+        throw new Error("Your session expired. Enter your password and click Sign in again.");
+      }
+
+      const messages = {
+        400: "Check the information you entered and try again.",
+        413: "Choose a photo no larger than 5 MB.",
+        415: "Choose a JPG or PNG photo.",
+        502: "The model returned an empty reply. Try again.",
+        503: "Ollama is unavailable or the request timed out. Check that Ollama is running and retry."
+      };
+
+      throw new Error(messages[response.status] || `Request failed (${response.status}).`);
+    }
+
+    el("loginForm").addEventListener("input", clearLoginError);
+
+    el("loginForm").addEventListener("submit", event => {
+      event.preventDefault();
+      clearLoginError();
+
+      const registering = event.submitter?.value === "register";
+      const username = el("username").value.trim();
+      const password = el("password").value;
+
+      if (!username) {
+        showLoginError("Enter your username in the Username field.");
+        el("username").focus();
+        return;
+      }
+
+      if (registering && !/^[A-Za-z0-9_-]{3,30}$/.test(username)) {
+        showLoginError("Change the username to 3–30 letters, numbers, hyphens, " +
+                       "or underscores. Remove any spaces or other symbols.");
+        el("username").focus();
+        return;
+      }
+
+      if (registering && password.length < 8) {
+        showLoginError("Make your password at least 8 characters long.");
+        el("password").focus();
+        return;
+      }
+
+      if (registering && new TextEncoder().encode(password).length > 72) {
+        showLoginError("Shorten your password. The maximum is 72 UTF-8 bytes; " +
+                       "some characters use more than one byte.");
+        el("password").focus();
+        return;
+      }
+
+      runAction(registering ? "Creating account…" : "Signing in…", async () => {
+        const path = registering ? "/api/register" : "/api/login";
+        const data = await callApi(path, { username, password });
+
+        token = data.token;
+        el("password").value = "";
+        el("loginForm").hidden = true;
+        el("workspace").hidden = false;
+        el("status").textContent = registering ? "Account created. You’re signed in." : "Signed in.";
+      });
+    });
+
+    el("readPhoto").addEventListener("click", () => {
+      const file = el("photo").files[0];
+      if (!file) {
+        el("status").textContent = "Choose a notebook photo first.";
+        return;
+      }
+
+      runAction("Reading your handwriting…", async () => {
+        const upload = new FormData();
+        upload.append("photo", file);
+
+        const data = await callApi("/api/tutor/transcribe", upload);
+        const text = data.text.replace(/\$([^$\n]+)\$/g, "$1").trim();
+        const firstLine = text.split(/\r?\n/)[0];
+
+        el("question").value = firstLine.replace(/^\s*\d+[.)]\s*/, "");
+        el("attempt").value = text;
+        clearConversation();
+        el("status").textContent = "Check the question and working, then select Ask the tutor.";
+      });
+    });
+
+    el("question").addEventListener("input", clearConversation);
+    el("attempt").addEventListener("input", clearConversation);
+
+    el("questionForm").addEventListener("submit", event => {
+      event.preventDefault();
+
+      const question = el("question").value.trim();
+      const attempt = el("attempt").value.trim();
+      if (!question) {
+        el("status").textContent = "Enter a maths question first.";
+        return;
+      }
+
+      runAction("Checking your working…", async () => {
+        const data = await callApi("/api/tutor/ask", { question, attempt });
+        clearConversation();
+        el("hint").hidden = false;
+        addTurn("Tutor", data.reply);
+        el("status").textContent = "";
+      });
+    });
+
+    el("replyForm").addEventListener("submit", event => {
+      event.preventDefault();
+
+      const reply = el("studentReply").value.trim();
+      if (!reply) {
+        el("status").textContent = "Type a question or a corrected step.";
+        return;
+      }
+
+      const history = turns.map(turn => `${turn.speaker}: ${turn.text}`).join("\n");
+      const followUp = [
+        "Continue this Class 10 maths tutoring conversation.",
+        "Original question:\n" + el("question").value,
+        "Original working:\n" + el("attempt").value,
+        "Conversation so far:\n" + history,
+        "Student's latest reply:\n" + reply,
+        "Address the latest reply in at most three short sentences.",
+        "If the student is confused, try a smaller example and ask one question.",
+        "If the student proposes a correction, check it and guide their next step."
+      ].join("\n\n");
+
+      runAction("Reading your reply…", async () => {
+        const data = await callApi("/api/tutor/ask", {
+          question: followUp,
+          attempt: ""
+        });
+
+        addTurn("You", reply);
+        addTurn("Tutor", data.reply);
+        el("studentReply").value = "";
+        el("status").textContent = "";
+      });
+    });
+  </script>
+</body>
+</html>
