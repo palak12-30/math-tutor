@@ -2,7 +2,7 @@
 
 A Java web app that helps Class 10 students find the first mistake in their maths working. A student can upload a notebook photo, check that their handwriting was read correctly, and ask for a hint. They can then type a correction or explain what they still find confusing.
 
-**Demo video** — [Add video link here]
+**Demo video** — [Open the Maths Tutor demo folder](https://drive.google.com/drive/folders/1CbcRPSumpzuTlvorbNlV3PvhPBH0YlCP?usp=sharing)
 
 ## Run locally on Windows
 
