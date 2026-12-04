@@ -87,4 +87,3 @@ Built with Java 21, Spring Boot, Spring Security, Maven, H2, HTML, CSS, and Java
 - [H2 Database](https://www.h2database.com/)
 - [Ollama](https://ollama.com/)
 - [Qwen3-VL 2B Instruct model](https://ollama.com/library/qwen3-vl:2b-instruct)
-Built by Palak
